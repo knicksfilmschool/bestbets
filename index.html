@@ -200,7 +200,7 @@
 
   <section class="panel" id="parlay">
     <h2>Game parlay</h2>
-    <p class="note">What if every best bet for a game went into one 0.1-unit parlay? One loss sinks it, a voided leg drops out and the payout multiplies every remaining leg’s odds.</p>
+    <p class="note">What if every best bet for a game went into one 0.25-unit parlay? One loss sinks it, a voided leg drops out and the payout multiplies every remaining leg’s odds.</p>
     <div class="stats">
       <div class="stat"><b id="parlayProfit">0.0u</b><span>Season profit</span></div>
       <div class="stat"><b id="parlayRecord">0 of 0</b><span>Parlays hit</span></div>
@@ -233,7 +233,7 @@
     </div>
   </section>
 
-  <footer>Scoring: every pick is 1 unit. A winner at minus odds pays 100 ÷ odds units, a winner at plus odds pays odds ÷ 100 units, a loss is −1 unit and a void is 0. Boosted odds are used when entered. Game parlays multiply each leg’s decimal odds on a 0.1-unit stake; a loss is −0.1 units. Real sportsbooks price same-game parlays lower than this, so treat it as a fun what-if. Updates automatically every 5 minutes.</footer>
+  <footer>Scoring: every pick is 1 unit. A winner at minus odds pays 100 ÷ odds units, a winner at plus odds pays odds ÷ 100 units, a loss is −1 unit and a void is 0. Boosted odds are used when entered. Game parlays multiply each leg’s decimal odds on a 0.25-unit stake; a loss is −0.25 units. Real sportsbooks price same-game parlays lower than this, so treat it as a fun what-if. Updates automatically every 5 minutes.</footer>
 </div>
 
 <script>
@@ -242,10 +242,10 @@
 const SHEET_ID = '1g3C0TU6ev_DMQXq6s_Cul1Pcw-jXEL71ZuCAdGYP5YQ';
 const SHEET_TAB = 'Best Bets';
 // Optional: paste a "Publish to web" CSV link here to use it instead.
-const PUBLISHED_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vS34rqQwZ1nqAuy-hb2leLQU2XgU0wqo30LHimP7DcSRhAXRID7G49-7dpIrhT-OPnb9Zaf7T7yRYNL/pub?gid=1141115037&single=true&output=csv';
+const PUBLISHED_CSV_URL = '';
 const CREW = ['Andrew', 'Jeff', 'Jon', 'Mensa', 'Shawn'];
 const REFRESH_MINUTES = 5;
-const PARLAY_STAKE = 10;
+const PARLAY_STAKE = 25; // 0.25 units (1 unit = 100)
 /* ===================================================== */
 
 const CSV_URL = PUBLISHED_CSV_URL ||
@@ -261,7 +261,8 @@ const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValu
 const $ = (id) => document.getElementById(id);
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
 // Profit is tracked in dollars on a $100 stake; it displays as units (1u = $100), one decimal place.
-const money = (v) => { if (v == null || !isFinite(v)) return '—'; const u = Math.round(v / 10) / 10; return (u > 0 ? '+' : u < 0 ? '−' : '') + Math.abs(u).toFixed(1) + 'u'; };
+// dp = decimal places: 1 for picks, 2 for the 0.25u parlay so −0.25u doesn't round to −0.3u.
+const money = (v, dp) => { if (v == null || !isFinite(v)) return '—'; const d = dp || 1, f = Math.pow(10, d); const u = Math.round(v / 100 * f) / f; return (u > 0 ? '+' : u < 0 ? '−' : '') + Math.abs(u).toFixed(d) + 'u'; };
 const axisMoney = (v) => (v < 0 ? '−' : '') + String(Math.round(Math.abs(v)) / 100) + 'u';
 const tone = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
 const pad = (n) => String(n).padStart(2, '0');
@@ -490,7 +491,7 @@ function drawLog() {
   $('count').textContent = all.length ? 'Showing ' + list.length + ' of ' + all.length + ' bets' : '';
 }
 
-function drawChart(boxId, emptyId, rows, palette) {
+function drawChart(boxId, emptyId, rows, palette, dp) {
   const box = $(boxId);
   box.replaceChildren();
   $(emptyId).hidden = rows.length > 0;
@@ -512,7 +513,7 @@ function drawChart(boxId, emptyId, rows, palette) {
   const measure = (cls, txt) => { const t = svg.append('text').attr('class', cls).text(txt); const w = t.node().getComputedTextLength(); t.remove(); return w; };
   const last = seqs[seqs.length - 1];
   const ends = names.map((n) => ({ name: n, v: (rows.find((r) => r.Name === n && r.Seq === last) || { Cum: 0 }).Cum }));
-  const endTxt = (e) => e.name + ' ' + money(e.v);
+  const endTxt = (e) => e.name + ' ' + money(e.v, dp);
   const ml = d3.max(ticks, (t) => measure('tick', axisMoney(t))) + 10;
   const mr = d3.max(ends, (e) => measure('endlabel', endTxt(e))) + 14;
   const x = d3.scalePoint(seqs, [ml, W - mr]).padding(0.05);
@@ -554,7 +555,7 @@ function drawChart(boxId, emptyId, rows, palette) {
     rule.attr('x1', x(s)).attr('x2', x(s)).style('display', null);
     dots.style('display', null).selectAll('circle').data(at).join('circle').attr('cx', x(s)).attr('cy', (r) => y(r.Cum)).attr('r', 4).attr('fill', (r) => color(r.Name));
     tip.replaceChildren(el('div', label.get(s), 'tip-head'));
-    at.forEach((r) => { const row = el('div', null, 'tip-row'); const sw = el('span', null, 'sw'); sw.style.background = color(r.Name); row.append(sw, el('span', r.Name), el('b', money(r.Cum))); tip.append(row); });
+    at.forEach((r) => { const row = el('div', null, 'tip-row'); const sw = el('span', null, 'sw'); sw.style.background = color(r.Name); row.append(sw, el('span', r.Name), el('b', money(r.Cum, dp))); tip.append(row); });
     tip.style.display = 'grid';
     const scale = box.clientWidth / W;
     let left = x(s) * scale + 12;
@@ -571,15 +572,15 @@ function drawParlay() {
   const decided = list.filter((p) => p.Result === 'Win' || p.Result === 'Loss');
   const hits = decided.filter((p) => p.Result === 'Win');
   const total = Math.round(list.reduce((t, p) => t + (p.Profit || 0), 0) * 100) / 100;
-  $('parlayProfit').textContent = money(total);
+  $('parlayProfit').textContent = money(total, 2);
   $('parlayProfit').className = tone(total);
   $('parlayRecord').textContent = hits.length + ' of ' + decided.length;
   const best = hits.slice().sort((a, b) => b.Profit - a.Profit)[0];
-  $('parlayBest').textContent = best ? money(best.Profit) : '—';
+  $('parlayBest').textContent = best ? money(best.Profit, 2) : '—';
   $('parlayBest').className = best ? 'pos' : '';
   $('parlayBestNote').textContent = best ? 'Best hit, ' + best.Label + ' at ' + fmtOdds(best.Odds) : 'Best hit';
 
-  drawChart('parlayChart', 'parlayChartEmpty', state.parlayRunning, ['--blue']);
+  drawChart('parlayChart', 'parlayChartEmpty', state.parlayRunning, ['--blue'], 2);
 
   const body = $('parlayBody');
   body.replaceChildren();
@@ -590,7 +591,7 @@ function drawParlay() {
     p.legs.forEach((l) => ul.append(el('li', l.Name + ': ' + l.Bet + ' (' + fmtOdds(l.Odds) + ')', l.Result.toLowerCase())));
     legsCell.append(ul);
     const res = el('td'); res.append(el('span', p.Result, 'pill ' + p.Result.toLowerCase()));
-    tr.append(el('td', p.Label), legsCell, el('td', fmtOdds(p.Odds), 'num'), res, el('td', p.Profit == null ? '—' : money(p.Profit), 'num ' + tone(p.Profit)));
+    tr.append(el('td', p.Label), legsCell, el('td', fmtOdds(p.Odds), 'num'), res, el('td', p.Profit == null ? '—' : money(p.Profit, 2), 'num ' + tone(p.Profit)));
     body.append(tr);
   });
 }
@@ -627,11 +628,11 @@ async function load() {
 $('refresh').addEventListener('click', load);
 $('search').addEventListener('input', (e) => { query = e.target.value.trim().toLowerCase(); drawLog(); });
 let resizeTimer;
-window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { drawChart('chart', 'chartEmpty', state.running, SERIES); drawChart('parlayChart', 'parlayChartEmpty', state.parlayRunning, ['--blue']); }, 150); });
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { drawChart('chart', 'chartEmpty', state.running, SERIES); drawChart('parlayChart', 'parlayChartEmpty', state.parlayRunning, ['--blue'], 2); }, 150); });
 setInterval(load, REFRESH_MINUTES * 60 * 1000);
 if (window.matchMedia) {
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
-  const redraw = () => { drawChart('chart', 'chartEmpty', state.running, SERIES); drawChart('parlayChart', 'parlayChartEmpty', state.parlayRunning, ['--blue']); };
+  const redraw = () => { drawChart('chart', 'chartEmpty', state.running, SERIES); drawChart('parlayChart', 'parlayChartEmpty', state.parlayRunning, ['--blue'], 2); };
   if (mq.addEventListener) mq.addEventListener('change', redraw); else if (mq.addListener) mq.addListener(redraw);
 }
 load();
